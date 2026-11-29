@@ -1,0 +1,34 @@
+# Environments & Secrets
+.env
+.env.local
+.env.*.local
+*.db
+*.db.bak
+*.bak
+*.sqlite
+*.sqlite3
+# Generated development secrets (JWT secret, key-encryption key, legacy plaintext signing key)
+.dev_*
+backend/.dev_*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+backend/storage/
+backend/test_storage/
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.local
+
+# Reference / OS
+_stitch_reference/
+.DS_Store
+Thumbs.db

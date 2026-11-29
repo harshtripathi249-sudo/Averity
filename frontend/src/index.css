@@ -1,0 +1,191 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* AVerity design system.
+   Tokens live in tailwind.config.js. The component classes below are the single source of truth
+   for buttons, inputs, cards, badges and tables: use them instead of restyling per page. */
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: #f8f9fc;
+    color: #17233b;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: "Manrope", "Inter", system-ui, sans-serif;
+    letter-spacing: -0.015em;
+  }
+  :focus-visible {
+    outline: 2px solid #635bdb;
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  ::selection {
+    background: #eeeafe;
+    color: #17233b;
+  }
+}
+
+@layer components {
+  /* Buttons */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl text-sm font-semibold
+      transition-all duration-200 select-none whitespace-nowrap
+      active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none;
+  }
+  .btn-primary {
+    @apply btn bg-indigo text-white shadow-soft hover:bg-indigo-600 hover:shadow-glow;
+  }
+  .btn-dark {
+    @apply btn bg-navy text-white shadow-soft hover:bg-navy-700;
+  }
+  .btn-secondary {
+    @apply btn bg-white text-navy border border-outline-variant hover:border-indigo/50 hover:bg-indigo-50;
+  }
+  .btn-ghost {
+    @apply btn text-on-surface-variant hover:bg-surface-container-low hover:text-navy;
+  }
+  .btn-danger {
+    @apply btn bg-coral text-coral-800 hover:bg-[#F9D6D4];
+  }
+  .btn-sm {
+    @apply h-8 px-3 text-xs rounded-lg;
+  }
+  .btn-lg {
+    @apply h-12 px-6 text-[15px] rounded-2xl;
+  }
+
+  /* Form controls */
+  .label {
+    @apply block text-xs font-semibold text-navy mb-1.5;
+  }
+  .input {
+    @apply w-full h-11 px-3.5 rounded-xl border border-outline-variant bg-white text-sm text-navy
+      placeholder:text-outline transition-all duration-200
+      hover:border-outline focus:outline-none focus:border-indigo focus:ring-4 focus:ring-indigo/15
+      disabled:bg-surface-container-low disabled:text-on-surface-variant;
+  }
+  textarea.input {
+    @apply h-auto py-2.5 leading-relaxed;
+  }
+  .help {
+    @apply text-[11px] text-on-surface-variant mt-1;
+  }
+
+  /* Surfaces */
+  .card {
+    @apply bg-white rounded-2xl border border-outline-variant/50 shadow-soft;
+  }
+  .card-hover {
+    @apply transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift hover:border-indigo/30;
+  }
+  .card-pad {
+    @apply p-5 sm:p-6;
+  }
+  .panel-muted {
+    @apply bg-surface-container-low rounded-xl;
+  }
+
+  /* Typography */
+  .page-title {
+    @apply font-display text-2xl font-bold tracking-tight text-navy;
+  }
+  .page-subtitle {
+    @apply text-sm text-on-surface-variant mt-1 max-w-3xl leading-relaxed;
+  }
+  .section-title {
+    @apply font-display text-base font-bold text-navy;
+  }
+  .eyebrow {
+    @apply text-[11px] font-bold uppercase tracking-[0.14em] text-indigo;
+  }
+
+  /* Alerts */
+  .alert {
+    @apply p-3.5 rounded-xl text-sm font-medium border animate-fade-in;
+  }
+  .alert-success {
+    @apply alert bg-mint border-emerald/20 text-emerald-700;
+  }
+  .alert-error {
+    @apply alert bg-coral border-coral-600/20 text-coral-800;
+  }
+  .alert-warn {
+    @apply alert bg-amber-100 border-amber/50 text-amber-800;
+  }
+  .alert-info {
+    @apply alert bg-indigo-50 border-indigo/20 text-indigo-700;
+  }
+
+  /* Tables */
+  .table-wrap {
+    @apply overflow-x-auto;
+  }
+  .table {
+    @apply w-full text-left border-collapse text-sm;
+  }
+  .table thead th {
+    @apply py-3 px-4 text-[11px] font-bold uppercase tracking-wider text-on-surface-variant bg-surface-container-low/70;
+  }
+  .table tbody td {
+    @apply py-3.5 px-4 border-t border-surface-container;
+  }
+  .table tbody tr {
+    @apply transition-colors hover:bg-indigo-50/50;
+  }
+
+  /* Chips / filters */
+  .chip {
+    @apply px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-surface-container-low text-on-surface-variant hover:bg-surface-container;
+  }
+  .chip-active {
+    @apply bg-navy text-white hover:bg-navy;
+  }
+
+  /* Loading */
+  .skeleton {
+    @apply rounded-lg animate-shimmer;
+    background-image: linear-gradient(90deg, #f1f3f8 0px, #e6e9f1 200px, #f1f3f8 400px);
+    background-size: 800px 100%;
+  }
+
+  /* Page entrance */
+  .page-enter {
+    @apply animate-fade-up;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle grid used behind hero sections */
+.bg-grid {
+  background-image: linear-gradient(rgba(23, 35, 59, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(23, 35, 59, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+
+/* Respect the user's motion preference everywhere. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
