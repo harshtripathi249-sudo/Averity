@@ -33,6 +33,21 @@ _SQLITE_AUDIT_TRIGGERS = (
 )
 
 
+_POSTGRES_AUDIT_TRIGGERS = (
+    """
+    CREATE OR REPLACE FUNCTION audit_logs_append_only() RETURNS trigger AS $$
+    BEGIN
+        RAISE EXCEPTION 'audit_logs rows are append-only';
+    END;
+    $$ LANGUAGE plpgsql
+    """,
+    "DROP TRIGGER IF EXISTS audit_logs_block_update ON audit_logs",
+    "CREATE TRIGGER audit_logs_block_update BEFORE UPDATE ON audit_logs FOR EACH ROW EXECUTE FUNCTION audit_logs_append_only()",
+    "DROP TRIGGER IF EXISTS audit_logs_block_delete ON audit_logs",
+    "CREATE TRIGGER audit_logs_block_delete BEFORE DELETE ON audit_logs FOR EACH ROW EXECUTE FUNCTION audit_logs_append_only()",
+)
+
+
 def _sync_missing_columns(bind: Engine) -> None:
     inspector = inspect(bind)
     existing_tables = set(inspector.get_table_names())
@@ -71,9 +86,9 @@ def _detach_legacy_platform_key(bind: Engine) -> None:
 
 def init_database(bind: Engine = engine) -> None:
     Base.metadata.create_all(bind=bind)
-    if bind.dialect.name == "sqlite":
-        _sync_missing_columns(bind)
-        with bind.begin() as conn:
-            for ddl in _SQLITE_AUDIT_TRIGGERS:
-                conn.execute(text(ddl))
+    _sync_missing_columns(bind)
+    triggers = {"sqlite": _SQLITE_AUDIT_TRIGGERS, "postgresql": _POSTGRES_AUDIT_TRIGGERS}.get(bind.dialect.name, ())
+    with bind.begin() as conn:
+        for ddl in triggers:
+            conn.execute(text(ddl))
     _detach_legacy_platform_key(bind)

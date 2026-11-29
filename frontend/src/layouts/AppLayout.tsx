@@ -26,6 +26,7 @@ import { apiRequest } from "../services/api";
 import { NotificationItem } from "../types/api";
 import { formatDateTime } from "../components/StatusBadge";
 import { StatusDot } from "../components/ui";
+import { AssistantWidget } from "../components/AssistantWidget";
 
 interface NavItem {
   label: string;
@@ -395,6 +396,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
         </main>
       </div>
+      <AssistantWidget />
     </div>
   );
 }

@@ -32,6 +32,17 @@ class Settings(BaseSettings):
     # Base64 of 32 random bytes. Wraps organization Ed25519 private keys at rest (AES-256-GCM).
     SIGNING_KEY_ENCRYPTION_KEY: str = ""
 
+    # Firebase Authentication: project ID only (ID tokens are verified with Google's public certs).
+    FIREBASE_PROJECT_ID: str = ""
+
+    # Create the four demo accounts on first start. On by default in development only. Set to true
+    # on a hosted demo; the demo password is public, so never enable it with real user data.
+    SEED_DEMO_DATA: bool | None = None
+
+    # In-app AI assistant (Claude). The key never leaves the backend.
+    ANTHROPIC_API_KEY: str = ""
+    ASSISTANT_MODEL: str = "claude-opus-5-5"
+
     STORAGE_BUCKET: str = "averity-documents"
     LOCAL_STORAGE_DIR: str = "./storage"
 

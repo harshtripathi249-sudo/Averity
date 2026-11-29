@@ -9,6 +9,8 @@ from fastapi.responses import JSONResponse
 from app.auth.router import router as auth_router
 from app.consent.router import router as consent_router
 from app.core.config import get_settings
+from app.assistant.router import router as assistant_router
+from app.auth.firebase import router as firebase_router
 from app.dashboard.router import router as dashboard_router
 from app.database.migrate import init_database
 from app.database.session import SessionLocal
@@ -28,8 +30,9 @@ async def lifespan(app: FastAPI):
     settings.get_jwt_secret()
     settings.get_signing_kek()
     init_database()
-    if settings.APP_ENV == "development":
-        # Demo accounts exist only in development; they are never created in test or production.
+    seed = settings.SEED_DEMO_DATA if settings.SEED_DEMO_DATA is not None else settings.APP_ENV == "development"
+    if seed and settings.APP_ENV != "test":
+        # Demo accounts: on by default in development; opt-in elsewhere with SEED_DEMO_DATA=true.
         from app.database.seed import ensure_demo_seed
 
         db = SessionLocal()
@@ -95,3 +98,5 @@ app.include_router(consent_router)
 app.include_router(fraud_router)
 app.include_router(moderation_router)
 app.include_router(dashboard_router)
+app.include_router(firebase_router)
+app.include_router(assistant_router)

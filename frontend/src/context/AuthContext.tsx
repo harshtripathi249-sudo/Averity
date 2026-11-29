@@ -7,6 +7,7 @@ interface AuthContextValue {
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
   register: (email: string, password: string, fullName: string, role: UserRole) => Promise<User>;
+  loginWithFirebase: (idToken: string, role: UserRole) => Promise<User>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -63,6 +64,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return res.user;
   };
 
+  // Exchanges a Firebase ID token for an AVerity session. `role` applies only to a new account.
+  const loginWithFirebase = async (idToken: string, role: UserRole) => {
+    const res = await apiRequest<{ access_token: string; user: User }>("/api/v1/auth/firebase", {
+      method: "POST",
+      body: JSON.stringify({ id_token: idToken, role }),
+    });
+    setAuthToken(res.access_token);
+    setUser(res.user);
+    return res.user;
+  };
+
   const logout = async () => {
     try {
       await apiRequest("/api/v1/auth/logout", { method: "POST" });
@@ -74,7 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, login, register, loginWithFirebase, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

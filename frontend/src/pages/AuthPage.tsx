@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../services/api";
+import { firebaseConfigured, signInWithGoogle } from "../services/firebase";
 import { UserRole } from "../types/api";
 
 type SelfRegisterRole = Extract<UserRole, "CANDIDATE" | "HR" | "COMPANY_ADMIN">;
@@ -142,7 +143,26 @@ function RuleCheck({ ok, children }: { ok: boolean; children: React.ReactNode })
 }
 
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
-  const { login, register, refreshUser } = useAuth();
+  const { login, register, refreshUser, loginWithFirebase } = useAuth();
+
+  const handleGoogle = async () => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const idToken = await signInWithGoogle();
+      // The selected role is used only if this Google account has no AVerity account yet.
+      const signedIn = await loginWithFirebase(idToken, mode === "register" ? role : "CANDIDATE");
+      if (signedIn.role === "COMPANY_ADMIN" && !signedIn.organization_id) navigate("/app/issue", { replace: true });
+      else redirectAfterAuth();
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code;
+      if (code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
+        setError(err instanceof Error ? err.message : "Google sign-in failed");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState("");
@@ -512,6 +532,31 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
                 </p>
               )}
             </form>
+
+            {firebaseConfigured && (
+              <div className="mt-5">
+                <div className="flex items-center gap-3 text-[11px] text-on-surface-variant">
+                  <span className="h-px flex-1 bg-outline-variant" />
+                  or
+                  <span className="h-px flex-1 bg-outline-variant" />
+                </div>
+                <button type="button" onClick={() => void handleGoogle()} disabled={submitting} className="btn-secondary btn-lg w-full mt-4">
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hidden>
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z" />
+                    <path fill="#FBBC05" d="M5.84 14.09a6.6 6.6 0 0 1 0-4.18V7.07H2.18a11 11 0 0 0 0 9.86l3.66-2.84z" />
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.07l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z" />
+                  </svg>
+                  Continue with Google
+                </button>
+                {!isLogin && (
+                  <p className="help text-center">
+                    A new Google account is created with the role selected above
+                    {role === "COMPANY_ADMIN" ? "; you will register your organization on the next page." : "."}
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Demo accounts are seeded by the backend only when APP_ENV=development, and this
                 shortcut is compiled out of production builds. */}
