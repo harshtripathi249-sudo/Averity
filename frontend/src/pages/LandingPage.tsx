@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import type React from "react";
 import { Link } from "react-router-dom";
 import {
   ShieldCheck,
@@ -30,54 +31,19 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { StatusDot } from "../components/ui";
+import { OpeningScrollReveal } from "../components/OpeningScrollReveal";
+import { Reveal, WordReveal, useParallax, useSpotlight } from "../components/motion";
 
-const INTRO_KEY = "averity_intro_played";
 const WORD_STAGGER = 90;
 
 function prefersReducedMotion() {
   return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
-function delayStyle(ms: number): CSSProperties {
-  return { animationDelay: `${ms}ms`, animationFillMode: "both" };
-}
-
-/** Fades children up the first time they scroll into view. Respects reduced motion. */
-function Reveal({
-  children,
-  delay = 0,
-  className = "",
-}: {
-  children: ReactNode;
-  delay?: number;
-  className?: string;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [shown, setShown] = useState(
-    () => prefersReducedMotion() || typeof IntersectionObserver === "undefined"
-  );
-  useEffect(() => {
-    if (shown) return;
-    const el = ref.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setShown(true);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [shown]);
+function SpotCard({ className = "", children }: { className?: string; children: React.ReactNode }) {
+  const spot = useSpotlight();
   return (
-    <div
-      ref={ref}
-      className={`${className} ${shown ? "animate-fade-up" : "opacity-0"}`}
-      style={shown && delay ? delayStyle(delay) : undefined}
-    >
+    <div {...spot} className={`spotlight ${className}`}>
       {children}
     </div>
   );
@@ -96,13 +62,13 @@ function SectionHeading({
 }) {
   return (
     <Reveal className="max-w-2xl mx-auto text-center">
-      <p className={`eyebrow mb-3 ${light ? "!text-indigo-100" : ""}`}>{eyebrow}</p>
+      <p className={`eyebrow mb-4 ${light ? "!text-indigo-100" : ""}`}>{eyebrow}</p>
       <h2
-        className={`font-display text-3xl sm:text-4xl font-extrabold tracking-tight ${
+        className={`font-display text-3xl sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1] font-extrabold tracking-tight ${
           light ? "text-white" : "text-navy"
         }`}
       >
-        {title}
+        <WordReveal text={title} />
       </h2>
       {subtitle && (
         <p className={`mt-4 text-base leading-relaxed ${light ? "text-white/75" : "text-on-surface-variant"}`}>
@@ -118,29 +84,22 @@ function SectionHeading({
 const LINE_1 = ["Trust", "Every", "Offer."];
 const LINE_2 = ["Share", "Only", "What", "Matters."];
 
-function HeroHeadline({ animate }: { animate: boolean }) {
-  const renderWords = (words: string[], offset: number) =>
-    words.map((word, i) => (
-      <span key={word + i}>
-        <span
-          className={`inline-block ${animate ? "animate-fade-up" : ""}`}
-          style={animate ? delayStyle((offset + i) * WORD_STAGGER) : undefined}
-        >
-          {word}
-        </span>
-        {i < words.length - 1 ? " " : ""}
-      </span>
-    ));
+function HeroHeadline() {
   return (
     <h1
       aria-label="Trust Every Offer. Share Only What Matters."
-      className="font-display text-5xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight leading-[1.05] text-navy"
+      className="font-display text-5xl sm:text-6xl lg:text-[4.5rem] font-extrabold tracking-tight leading-[1.04] text-navy"
     >
-      <span aria-hidden className="block">
-        {renderWords(LINE_1, 0)}
+      <span className="block">
+        <WordReveal text={LINE_1.join(" ")} stagger={WORD_STAGGER} />
       </span>
-      <span aria-hidden className="block text-indigo">
-        {renderWords(LINE_2, LINE_1.length)}
+      <span className="block text-indigo pb-1">
+        <WordReveal
+          text={LINE_2.join(" ")}
+         
+          stagger={WORD_STAGGER}
+          baseDelay={LINE_1.length * WORD_STAGGER}
+        />
       </span>
     </h1>
   );
@@ -333,6 +292,119 @@ const STEPS: Array<{ icon: LucideIcon; title: string; desc: string }> = [
   },
 ];
 
+function WorkflowSection() {
+  const sectionRef = useRef<HTMLElement>(null);
+  const railRef = useRef<HTMLOListElement>(null);
+  const stepRefs = useRef<Array<HTMLLIElement | null>>([]);
+
+  // Scroll-linked rail. Writes one CSS variable + toggles data-active on steps; React never re-renders.
+  useEffect(() => {
+    const section = sectionRef.current;
+    const rail = railRef.current;
+    if (!section || !rail) return;
+
+    const apply = (progress: number) => {
+      rail.style.setProperty("--p", progress.toFixed(4));
+      stepRefs.current.forEach((el, i) => {
+        if (!el) return;
+        const on = progress >= i / (STEPS.length - 1) - 0.04;
+        if (on !== el.hasAttribute("data-active")) el.toggleAttribute("data-active", on);
+      });
+    };
+
+    if (prefersReducedMotion()) {
+      apply(1);
+      return;
+    }
+
+    let raf = 0;
+    let visible = false;
+    const update = () => {
+      raf = 0;
+      const r = rail.getBoundingClientRect();
+      const vh = window.innerHeight || 800;
+      // 0 when the rail's top reaches 75% of the viewport, 1 when its bottom reaches 60%.
+      const start = vh * 0.75;
+      const end = vh * 0.6;
+      const p = (start - r.top) / Math.max(1, r.height + start - end);
+      apply(Math.min(1, Math.max(0, p)));
+    };
+    const onScroll = () => {
+      if (visible && !raf) raf = requestAnimationFrame(update);
+    };
+    const io = new IntersectionObserver(
+      ([e]) => {
+        visible = e.isIntersecting;
+        if (visible) onScroll();
+      },
+      { rootMargin: "20% 0px" }
+    );
+    io.observe(section);
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      io.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  return (
+    <section
+      id="how"
+      ref={sectionRef}
+      className="relative scroll-mt-20 py-24 sm:py-32 bg-white border-y border-outline-variant/40 overflow-hidden"
+    >
+      <div aria-hidden className="absolute inset-0 bg-grid opacity-40 [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />
+      <div className="relative max-w-6xl mx-auto px-4 sm:px-6">
+        <SectionHeading
+          eyebrow="Workflow"
+          title="How AVerity works"
+          subtitle="Cryptographic integrity from company issuance to selective candidate disclosure."
+        />
+        <ol ref={railRef} className="workflow-rail relative mt-16 grid gap-9 lg:grid-cols-5 lg:gap-5" style={{ "--p": 0 } as CSSProperties}>
+          <span aria-hidden className="hidden lg:block absolute top-6 left-[10%] right-[10%] h-[3px] rounded-full bg-outline-variant/35" />
+          <span
+            aria-hidden
+            className="hidden lg:block absolute top-6 left-[10%] right-[10%] h-[3px] rounded-full origin-left bg-gradient-to-r from-indigo via-secondary to-emerald will-change-transform"
+            style={{ transform: "scaleX(var(--p))" }}
+          />
+          <span aria-hidden className="lg:hidden absolute left-6 top-6 bottom-6 w-[3px] rounded-full bg-outline-variant/35" />
+          <span
+            aria-hidden
+            className="lg:hidden absolute left-6 top-6 bottom-6 w-[3px] rounded-full origin-top bg-gradient-to-b from-indigo via-secondary to-emerald will-change-transform"
+            style={{ transform: "scaleY(var(--p))" }}
+          />
+          {STEPS.map(({ icon: Icon, title, desc }, i) => (
+            <li
+              key={title}
+              ref={(el) => {
+                stepRefs.current[i] = el;
+              }}
+              className="step group relative"
+            >
+              <Reveal delay={i * 90} className="flex gap-4 lg:flex-col lg:items-center lg:text-center lg:gap-0">
+                <div className="step-node relative flex-shrink-0 w-12 h-12 rounded-full border bg-white text-indigo border-indigo-100 shadow-soft flex items-center justify-center">
+                  <Icon className="w-5 h-5" />
+                  <span className="step-badge absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-navy text-white text-[10px] font-bold flex items-center justify-center">
+                    {i + 1}
+                  </span>
+                </div>
+                <div className="min-w-0 lg:mt-5">
+                  <h3 className="font-display text-base font-bold text-navy leading-snug">{title}</h3>
+                  <p className="text-sm text-on-surface-variant mt-1.5 leading-relaxed">{desc}</p>
+                </div>
+              </Reveal>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
 const FEATURES: Array<{ icon: LucideIcon; title: string; desc: string }> = [
   {
     icon: Hash,
@@ -482,31 +554,173 @@ function SampleShareCard() {
 
 // ---- Page -----------------------------------------------------------------------------------
 
-export function LandingPage() {
-  const [playIntro] = useState(() => {
-    if (prefersReducedMotion()) return false;
-    try {
-      return sessionStorage.getItem(INTRO_KEY) !== "1";
-    } catch {
-      return false;
-    }
-  });
+function PrivacySection() {
+  const sectionRef = useRef<HTMLElement>(null);
+  const [activeIdx, setActiveIdx] = useState<number>(-1);
+
   useEffect(() => {
-    try {
-      sessionStorage.setItem(INTRO_KEY, "1");
-    } catch {
-      /* storage unavailable: the intro simply replays */
-    }
+    if (prefersReducedMotion()) return;
+    let rafId = 0;
+
+    const update = () => {
+      const el = sectionRef.current;
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        const vh = window.innerHeight || 800;
+        const start = vh * 0.78;
+        const end = vh * 0.18;
+        const raw = (start - rect.top) / Math.max(1, start - end + rect.height * 0.45);
+        const progress = Math.min(1, Math.max(0, raw));
+
+        if (progress <= 0.02 || progress >= 0.99) {
+          setActiveIdx(-1);
+        } else {
+          const nextIdx = Math.min(
+            PRIVACY_POINTS.length - 1,
+            Math.floor(progress * PRIVACY_POINTS.length)
+          );
+          setActiveIdx((prev) => (prev !== nextIdx ? nextIdx : prev));
+        }
+      }
+      rafId = 0;
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  return (
+    <section id="privacy" ref={sectionRef} className="scroll-mt-20 px-4 sm:px-6">
+      <div className="grain relative max-w-6xl mx-auto rounded-3xl bg-navy text-white overflow-hidden px-6 py-14 sm:px-10 sm:py-16 lg:px-14 shadow-lift">
+        <div aria-hidden className="absolute inset-0 pointer-events-none">
+          <div className="absolute -top-32 -right-20 w-96 h-96 rounded-full bg-indigo blur-3xl opacity-30" />
+          <div className="absolute -bottom-40 -left-20 w-96 h-96 rounded-full bg-emerald blur-3xl opacity-15" />
+        </div>
+        <div className="relative grid lg:grid-cols-2 gap-12 items-center">
+          <Reveal>
+            <p className="eyebrow !text-indigo-100 mb-3">Privacy by consent</p>
+            <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+              Your offer. Your information. Your choice.
+            </h2>
+            <ul className="mt-8 space-y-4">
+              {PRIVACY_POINTS.map(({ icon: Icon, title, desc }, i) => {
+                const isActive = activeIdx === i;
+                return (
+                  <li
+                    key={title}
+                    className={`flex gap-3.5 rounded-xl p-2.5 -mx-2.5 transition-all duration-300 ${
+                      isActive
+                        ? "bg-white/[0.09] ring-1 ring-[#6ffbbe]/50 shadow-[0_0_24px_rgba(111,251,190,0.18)]"
+                        : "bg-transparent"
+                    }`}
+                  >
+                    <span
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 transition-all duration-300 ${
+                        isActive
+                          ? "bg-[#6ffbbe]/25 text-[#6ffbbe] ring-1 ring-[#6ffbbe]/70 shadow-[0_0_18px_rgba(111,251,190,0.55)] animate-nudge-shake"
+                          : "bg-white/10 text-mint"
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <p className={`font-semibold transition-colors ${isActive ? "text-[#6ffbbe]" : "text-white"}`}>
+                        {title}
+                      </p>
+                      <p className="text-sm text-white/75 mt-0.5 leading-relaxed">{desc}</p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-7 text-sm text-white/70 leading-relaxed border-l-2 border-amber pl-3.5">
+              Honest limit: shared views carry a watermark that deters forwarding, but it cannot prevent
+              screenshots.
+            </p>
+          </Reveal>
+          <Reveal delay={120} variant="left" className="lg:sticky lg:top-28 self-start">
+            <div key={activeIdx} className={activeIdx >= 0 ? "animate-card-wobble" : ""}>
+              <SampleShareCard />
+            </div>
+          </Reveal>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function LandingPage() {
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const [activeSection, setActiveSection] = useState<string>("");
+  const parallaxRef = useParallax<HTMLElement>();
+  // Page progress rail + header state. One passive listener, rAF-throttled, geometry cached on resize.
+  useEffect(() => {
+    let raf = 0;
+    let maxScroll = 1;
+    const measure = () => {
+      maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    };
+    const update = () => {
+      raf = 0;
+      const y = window.scrollY;
+      if (progressBarRef.current) progressBarRef.current.style.transform = `scaleX(${Math.min(1, y / maxScroll)})`;
+      headerRef.current?.toggleAttribute("data-scrolled", y > 8);
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    measure();
+    update();
+    const ro = new ResizeObserver(() => {
+      measure();
+      onScroll();
+    });
+    ro.observe(document.body);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      ro.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  // Scroll-spy for the nav: highlights the section crossing the middle of the viewport.
+  useEffect(() => {
+    const targets = NAV_LINKS.map((l) => document.querySelector(l.href)).filter(Boolean) as Element[];
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) setActiveSection(`#${e.target.id}`);
+      },
+      { rootMargin: "-45% 0px -50% 0px" }
+    );
+    targets.forEach((t) => io.observe(t));
+    return () => io.disconnect();
   }, []);
 
   const headlineMs = (LINE_1.length + LINE_2.length) * WORD_STAGGER; // ~630ms
-  const after = (extra: number) => (playIntro ? delayStyle(headlineMs + extra) : undefined);
-  const lead = playIntro ? "animate-fade-up" : "";
 
   return (
-    <div className="page-enter min-h-screen bg-surface text-on-surface flex flex-col overflow-x-hidden scroll-smooth">
+    <div className="page-enter min-h-screen bg-surface text-on-surface flex flex-col overflow-x-clip scroll-smooth">
+      {/* Opening Brand Reveal & Live Scroll Animation */}
+      <OpeningScrollReveal />
+
       {/* A. Navigation */}
-      <header className="sticky top-0 z-30 border-b border-outline-variant/40 bg-white/75 backdrop-blur-md">
+      <header ref={headerRef} className="landing-header sticky top-0 z-30 border-b border-outline-variant/40 bg-white/80 backdrop-blur-xl">
+        <div
+          ref={progressBarRef}
+          aria-hidden
+          className="absolute bottom-0 left-0 right-0 h-[2px] origin-left bg-gradient-to-r from-indigo via-emerald to-indigo will-change-transform"
+          style={{ transform: "scaleX(0)" }}
+        />
         <div className="max-w-6xl mx-auto h-16 px-4 sm:px-6 flex items-center justify-between gap-4">
           <a href="#top" aria-label="AVerity home">
             <Logo />
@@ -516,7 +730,8 @@ export function LandingPage() {
               <a
                 key={l.href}
                 href={l.href}
-                className="text-sm font-medium text-on-surface-variant hover:text-navy transition-colors"
+                aria-current={activeSection === l.href ? "true" : undefined}
+                className="nav-link text-sm font-medium text-on-surface-variant hover:text-navy transition-colors"
               >
                 {l.label}
               </a>
@@ -535,14 +750,18 @@ export function LandingPage() {
 
       <main id="top" className="flex-1">
         {/* B. Hero */}
-        <section className="relative">
+        <section id="hero-main" ref={parallaxRef} className="relative scroll-mt-16">
           <div aria-hidden className="absolute inset-0 bg-grid pointer-events-none opacity-70" />
           <div aria-hidden className="absolute inset-0 overflow-hidden pointer-events-none">
-            <div className="absolute -top-24 -left-24 w-[26rem] h-[26rem] rounded-full bg-lavender blur-3xl opacity-70 animate-drift" />
-            <div
-              className="absolute top-32 -right-24 w-[24rem] h-[24rem] rounded-full bg-mint blur-3xl opacity-60 animate-drift"
-              style={{ animationDelay: "-6s" }}
-            />
+            <div data-parallax="-0.12" className="absolute -top-24 -left-24 w-[26rem] h-[26rem]">
+              <div className="w-full h-full rounded-full bg-lavender blur-3xl opacity-70 animate-drift" />
+            </div>
+            <div data-parallax="0.1" className="absolute top-32 -right-24 w-[24rem] h-[24rem]">
+              <div
+                className="w-full h-full rounded-full bg-mint blur-3xl opacity-60 animate-drift"
+                style={{ animationDelay: "-6s" }}
+              />
+            </div>
             <div
               className="absolute -bottom-32 left-1/3 w-[22rem] h-[22rem] rounded-full bg-indigo-100 blur-3xl opacity-40 animate-drift"
               style={{ animationDelay: "-11s" }}
@@ -550,45 +769,47 @@ export function LandingPage() {
             <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent to-surface" />
           </div>
 
-          <div className="relative max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-20 sm:pt-20 lg:pt-24 lg:pb-28 grid lg:grid-cols-[1.1fr_0.9fr] gap-14 lg:gap-10 items-center">
+          <div className="relative max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-20 sm:pt-20 lg:pt-24 lg:pb-28 grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-14 lg:gap-10 items-center">
             <div className="min-w-0">
-              <p className="eyebrow mb-5">CRYPTOGRAPHIC OFFER VERIFICATION</p>
-              <HeroHeadline animate={playIntro} />
-              <p
-                className={`mt-6 max-w-xl text-base sm:text-lg text-on-surface-variant leading-relaxed ${lead}`}
-                style={after(0)}
-              >
-                Verify employment offers cryptographically, identify suspicious document manipulation, and share
-                selected compensation details without exposing your complete offer letter.
-              </p>
-              <div className={`mt-8 flex flex-col sm:flex-row gap-3 ${lead}`} style={after(120)}>
+              <Reveal>
+                <p className="eyebrow mb-6">CRYPTOGRAPHIC OFFER VERIFICATION</p>
+              </Reveal>
+              <HeroHeadline />
+              <Reveal delay={headlineMs}>
+                <p className="mt-6 max-w-xl text-base sm:text-lg text-on-surface-variant leading-relaxed">
+                  Verify employment offers cryptographically, identify suspicious document manipulation, and share
+                  selected compensation details without exposing your complete offer letter.
+                </p>
+              </Reveal>
+              <Reveal delay={headlineMs + 120} className="mt-8 flex flex-col sm:flex-row gap-3">
                 <Link to="/register" className="btn-primary btn-lg justify-center">
                   Open Candidate Vault <ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link to="/login" className="btn-secondary btn-lg justify-center">
                   Employer &amp; HR Console
                 </Link>
-              </div>
-              <ul
-                className={`mt-8 flex flex-wrap gap-x-6 gap-y-2.5 text-sm text-on-surface-variant ${lead}`}
-                style={after(240)}
-              >
-                {TRUST_FACTS.map(({ icon: Icon, label }) => (
-                  <li key={label} className="flex items-center gap-2 font-medium">
-                    <Icon className="w-4 h-4 text-emerald" /> {label}
-                  </li>
-                ))}
-              </ul>
+              </Reveal>
+              <Reveal delay={headlineMs + 240}>
+                <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2.5 text-sm text-on-surface-variant">
+                  {TRUST_FACTS.map(({ icon: Icon, label }) => (
+                    <li key={label} className="flex items-center gap-2 font-medium">
+                      <Icon className="w-4 h-4 text-emerald" /> {label}
+                    </li>
+                  ))}
+                </ul>
+              </Reveal>
             </div>
 
-            <div className={playIntro ? "animate-fade-in" : ""} style={playIntro ? delayStyle(250) : undefined}>
-              <HeroIllustration />
-            </div>
+            <Reveal variant="scale" delay={200}>
+              <div data-parallax="-0.04">
+                <HeroIllustration />
+              </div>
+            </Reveal>
           </div>
         </section>
 
         {/* C. Why */}
-        <section id="why" className="scroll-mt-20 py-20 sm:py-24">
+        <section id="why" className="scroll-mt-20 py-24 sm:py-32">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <SectionHeading
               eyebrow="The problem"
@@ -598,58 +819,24 @@ export function LandingPage() {
             <div className="mt-12 grid md:grid-cols-3 gap-5">
               {PROBLEMS.map(({ icon: Icon, title, desc }, i) => (
                 <Reveal key={title} delay={i * 90} className="h-full">
-                  <div className="card card-hover card-pad h-full">
+                  <SpotCard className="card card-hover card-pad h-full">
                     <div className="w-11 h-11 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
                       <Icon className="w-5 h-5" />
                     </div>
                     <h3 className="font-display text-lg font-bold text-navy mt-4">{title}</h3>
                     <p className="text-sm text-on-surface-variant mt-2 leading-relaxed">{desc}</p>
-                  </div>
+                  </SpotCard>
                 </Reveal>
               ))}
             </div>
           </div>
         </section>
 
-        {/* D. How it works */}
-        <section id="how" className="scroll-mt-20 py-20 sm:py-24 bg-white border-y border-outline-variant/40">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6">
-            <SectionHeading
-              eyebrow="Workflow"
-              title="How AVerity works"
-              subtitle="Cryptographic integrity from company issuance to selective candidate disclosure."
-            />
-            <ol className="relative mt-14 grid gap-8 lg:grid-cols-5 lg:gap-5">
-              <span
-                aria-hidden
-                className="hidden lg:block absolute top-6 left-[10%] right-[10%] h-px bg-gradient-to-r from-indigo-100 via-indigo to-mint"
-              />
-              <span
-                aria-hidden
-                className="lg:hidden absolute left-6 top-6 bottom-6 w-px bg-gradient-to-b from-indigo-100 via-indigo to-mint"
-              />
-              {STEPS.map(({ icon: Icon, title, desc }, i) => (
-                <li key={title} className="relative">
-                  <Reveal delay={i * 110} className="flex gap-4 lg:flex-col lg:items-center lg:text-center lg:gap-0">
-                    <div className="relative flex-shrink-0 w-12 h-12 rounded-full bg-white border border-indigo-100 shadow-soft text-indigo flex items-center justify-center">
-                      <Icon className="w-5 h-5" />
-                      <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-navy text-white text-[10px] font-bold flex items-center justify-center">
-                        {i + 1}
-                      </span>
-                    </div>
-                    <div className="min-w-0 lg:mt-5">
-                      <h3 className="font-display text-base font-bold text-navy leading-snug">{title}</h3>
-                      <p className="text-sm text-on-surface-variant mt-1.5 leading-relaxed">{desc}</p>
-                    </div>
-                  </Reveal>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
+        {/* D. How it works (scroll-driven left-to-right progress bar) */}
+        <WorkflowSection />
 
         {/* E. Features */}
-        <section id="features" className="scroll-mt-20 py-20 sm:py-24">
+        <section id="features" className="scroll-mt-20 py-24 sm:py-32">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <SectionHeading
               eyebrow="Features"
@@ -659,13 +846,13 @@ export function LandingPage() {
             <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {FEATURES.map(({ icon: Icon, title, desc }, i) => (
                 <Reveal key={title} delay={(i % 4) * 80} className="h-full">
-                  <div className="card card-hover p-5 h-full group">
+                  <SpotCard className="card card-hover p-5 h-full group">
                     <div className="w-10 h-10 rounded-xl bg-lavender text-indigo flex items-center justify-center transition-colors group-hover:bg-indigo group-hover:text-white">
                       <Icon className="w-5 h-5" />
                     </div>
                     <h3 className="font-display text-[15px] font-bold text-navy mt-4">{title}</h3>
                     <p className="text-sm text-on-surface-variant mt-1.5 leading-relaxed">{desc}</p>
-                  </div>
+                  </SpotCard>
                 </Reveal>
               ))}
             </div>
@@ -673,45 +860,10 @@ export function LandingPage() {
         </section>
 
         {/* F. Privacy */}
-        <section id="privacy" className="scroll-mt-20 px-4 sm:px-6">
-          <div className="relative max-w-6xl mx-auto rounded-3xl bg-navy text-white overflow-hidden px-6 py-14 sm:px-10 sm:py-16 lg:px-14">
-            <div aria-hidden className="absolute inset-0 pointer-events-none">
-              <div className="absolute -top-32 -right-20 w-96 h-96 rounded-full bg-indigo blur-3xl opacity-30" />
-              <div className="absolute -bottom-40 -left-20 w-96 h-96 rounded-full bg-emerald blur-3xl opacity-15" />
-            </div>
-            <div className="relative grid lg:grid-cols-2 gap-12 items-center">
-              <Reveal>
-                <p className="eyebrow !text-indigo-100 mb-3">Privacy by consent</p>
-                <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-                  Your offer. Your information. Your choice.
-                </h2>
-                <ul className="mt-8 space-y-5">
-                  {PRIVACY_POINTS.map(({ icon: Icon, title, desc }) => (
-                    <li key={title} className="flex gap-3.5">
-                      <span className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center flex-shrink-0">
-                        <Icon className="w-4 h-4 text-mint" />
-                      </span>
-                      <div>
-                        <p className="font-semibold text-white">{title}</p>
-                        <p className="text-sm text-white/75 mt-0.5 leading-relaxed">{desc}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-8 text-sm text-white/70 leading-relaxed border-l-2 border-amber pl-3.5">
-                  Honest limit: shared views carry a watermark that deters forwarding, but it cannot prevent
-                  screenshots.
-                </p>
-              </Reveal>
-              <Reveal delay={120}>
-                <SampleShareCard />
-              </Reveal>
-            </div>
-          </div>
-        </section>
+        <PrivacySection />
 
         {/* Security */}
-        <section id="security" className="scroll-mt-20 py-20 sm:py-24">
+        <section id="security" className="scroll-mt-20 py-24 sm:py-32">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <SectionHeading eyebrow="Security" title="Built on verifiable foundations" />
             <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
